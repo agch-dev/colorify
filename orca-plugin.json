@@ -4,6 +4,8 @@
   "name": "Colorify",
   "version": "0.1.0",
   "description": "One color per project: every workspace of a project looks the same.",
+  "license": "MIT",
+  "repository": "https://github.com/agch-dev/colorify",
   "engines": { "orca": ">=1.4.291" },
   "execution": "trusted-worker",
   "pluginApi": 1,

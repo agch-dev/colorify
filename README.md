@@ -4,6 +4,18 @@ One color per **project**. Every worktree of a project paints Orca's window with
 a color always means the same project. Inspired by [Tint](https://github.com/anindosarker/Tint),
 which gives each workspace its own color.
 
+## Install
+
+Needs Orca 1.4.291 or newer.
+
+```sh
+orca plugin install agch-dev/colorify
+```
+
+Orca lists the access the plugin asks for and waits for your approval: read your projects and
+workspaces, run Orca's command that opens the sidebar, keep its own storage, and set the window
+colors. To get a newer version later, run `orca plugin update agch-dev.colorify`.
+
 ## How it works
 
 - The first time you open a workspace of a project, the project gets the palette color that looks
@@ -37,3 +49,8 @@ orca plugin validate .
 orca plugin test .
 npx tsc -p .
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). Parts adapted from Tint are listed in
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
