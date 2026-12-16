@@ -1,0 +1,37 @@
+{
+  "manifestVersion": 2,
+  "id": "colorify",
+  "name": "Colorify",
+  "version": "0.1.0",
+  "description": "One color per project: every workspace of a project looks the same.",
+  "engines": { "orca": ">=1.4.291" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "storage:own" },
+    { "kind": "appearance:write" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "colorify.next", "title": "Colorify: Give this project another color", "when": "workspace" },
+      { "id": "colorify.clear", "title": "Colorify: Remove this project's color", "when": "workspace" },
+      { "id": "colorify.toggleMode", "title": "Colorify: Toggle light and dark" },
+      { "id": "colorify.showPanel", "title": "Colorify: Show project colors", "when": "workspace" }
+    ],
+    "events": [{ "on": "workspace.changed" }],
+    "statusBarItems": [
+      {
+        "id": "project",
+        "text": "● Colorify",
+        "tooltip": "Colorify: no project color. Click to open the right sidebar.",
+        "command": "colorify.showPanel"
+      }
+    ],
+    "panels": [
+      { "id": "colorify", "title": "Project colors", "icon": "blocks", "entry": "src/panel.ts", "ui": "html" }
+    ]
+  }
+}
