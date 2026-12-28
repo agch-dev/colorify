@@ -184,3 +184,32 @@ test('toggles light and dark without changing colors', async () => {
   assert.equal(applied().at(-1), buildAppearance(saved['p-dicas'], 'light').app)
   await worker.deactivate()
 })
+
+test('colors only the sidebar and keeps that after a restart', async () => {
+  const { focus, host, colors, applied, worker } = await setup()
+  await focus('dicas-main')
+  await worker.command('colorify.toggleArea')
+  const color = colors()['p-dicas']
+  assert.equal(applied().at(-1), buildAppearance(color, 'dark', 'sidebar').app)
+  assert.equal(host.data().storage.area, 'sidebar')
+  const state = await worker.request('colorify.toggleArea')
+  assert.equal(state.area, 'window')
+  assert.equal(applied().at(-1), buildAppearance(color, 'dark').app)
+  await worker.deactivate()
+
+  const later = await setup({ storage: { colors: { 'p-dicas': '#123456' }, area: 'sidebar' } as never })
+  await later.focus('dicas-main')
+  assert.equal(later.applied().at(-1), buildAppearance('#123456', 'dark', 'sidebar').app)
+  await later.worker.deactivate()
+})
+
+test('the sidebar area changes no color outside the sidebar', () => {
+  for (const mode of ['dark', 'light'] as const) {
+    const tokensOf = (text: string) => JSON.parse(text).tokens as Record<string, string>
+    const plain = tokensOf(buildAppearance(null, mode).app)
+    const colored = tokensOf(buildAppearance('#1f63c4', mode, 'sidebar').app)
+    const changed = Object.keys(colored).filter((token) => colored[token] !== plain[token])
+    assert.ok(changed.includes('--worktree-sidebar'))
+    assert.deepEqual(changed.filter((token) => !token.startsWith('--worktree-sidebar')), [])
+  }
+})

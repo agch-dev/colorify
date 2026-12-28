@@ -31,7 +31,17 @@ colors. To get a newer version later, run `orca plugin update agch-dev.colorify`
 | `Colorify: Give this project or folder worktree another color` | picks a different palette color |
 | `Colorify: Remove the color of this project or folder worktree` | shows the plain theme for it from now on |
 | `Colorify: Toggle light and dark` | switches between light and dark |
+| `Colorify: Toggle between whole window frame and only the sidebar` | see [Color only the sidebar](#color-only-the-sidebar) |
 | `Colorify: Show project colors` | opens or closes the right sidebar |
+
+## Color only the sidebar
+
+By default the tab bar, the sidebar and the dividers take the color. For a calmer look, run the
+command above or click **Color only sidebar** in the panel: the tabs and dividers go back to Orca's
+colors. The choice applies to every project.
+
+Orca paints its app rail and status bar with the sidebar's color, so they are colored too. A plugin
+cannot color the rail alone.
 
 ## Good to know
 

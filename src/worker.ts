@@ -5,11 +5,12 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { nameOf, parseHex, pickColor } from './colors'
 import type { ColorifyState, ProjectColor } from './protocol'
-import { buildAppearance, type Mode } from './theme'
+import { buildAppearance, type Area, type Mode } from './theme'
 
 /** `{ [ownerId]: '#rrggbb' | null }`; null: the person removed the color, so assign none. */
 const COLORS_KEY = 'colors'
 const MODE_KEY = 'mode'
+const AREA_KEY = 'area'
 const NO_PROJECT = 'Colorify: there is no workspace to color.'
 
 type Colors = Record<string, string | null>
@@ -39,6 +40,9 @@ async function readColors(orca: OrcaWorkerApi): Promise<Colors> {
 
 const readMode = async (orca: OrcaWorkerApi): Promise<Mode> =>
   (await orca.storage.get(MODE_KEY)) === 'light' ? 'light' : 'dark'
+
+const readArea = async (orca: OrcaWorkerApi): Promise<Area> =>
+  (await orca.storage.get(AREA_KEY)) === 'sidebar' ? 'sidebar' : 'window'
 
 /** Every worktree of a sidebar folder: Orca lists them with no project. */
 async function readFolders(orca: OrcaWorkerApi): Promise<Owner[]> {
@@ -105,13 +109,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     return hex
   }
 
-  async function applyAppearance(color: string | null, mode: Mode): Promise<void> {
-    const key = `${mode} ${color}`
+  async function applyAppearance(color: string | null, mode: Mode, area: Area): Promise<void> {
+    const key = `${mode} ${area} ${color}`
     if (key === painted) return
     for (let attempt = 1; ; attempt += 1) {
       const { revision } = await orca.host.call('appearance.read')
       try {
-        await orca.host.call('appearance.apply', { expectedRevision: revision, ...buildAppearance(color, mode) })
+        await orca.host.call('appearance.apply', { expectedRevision: revision, ...buildAppearance(color, mode, area) })
         painted = key
         return
       } catch (error) {
@@ -139,6 +143,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const active = await ownerOf(focused)
     const colors = await readColors(orca)
     const mode = await readMode(orca)
+    const area = await readArea(orca)
     const listed = await orca.host.call('project.list', {})
     // The same project can be listed once per host.
     const projects = new Map<string, ProjectColor>()
@@ -151,7 +156,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (active && !projects.has(active.id)) {
       projects.set(active.id, { ...active, color: colors[active.id] ?? null })
     }
-    return { activeId: active?.id ?? null, projects: [...projects.values()], mode }
+    return { activeId: active?.id ?? null, projects: [...projects.values()], mode, area }
   }
 
   /** Makes the window, the status bar and the open panels match what is saved. */
@@ -159,7 +164,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const owner = await ownerOf(focused)
     const color = await colorOf(owner)
     try {
-      await applyAppearance(color, await readMode(orca))
+      await applyAppearance(color, await readMode(orca), await readArea(orca))
     } catch (error) {
       orca.log(`Could not apply the color: ${messageOf(error)}`)
     }
@@ -190,6 +195,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function toggleMode(): Promise<ColorifyState> {
     await orca.storage.set(MODE_KEY, (await readMode(orca)) === 'dark' ? 'light' : 'dark')
+    return refresh()
+  }
+
+  async function toggleArea(): Promise<ColorifyState> {
+    await orca.storage.set(AREA_KEY, (await readArea(orca)) === 'window' ? 'sidebar' : 'window')
     return refresh()
   }
 
@@ -228,6 +238,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     withFocus(async () => `Colorify: ${(await toggleMode()).mode} mode.`)
   )
 
+  orca.commands.register('colorify.toggleArea', () =>
+    withFocus(async () =>
+      (await toggleArea()).area === 'sidebar'
+        ? 'Colorify: coloring only the sidebar.'
+        : 'Colorify: coloring the whole window frame.'
+    )
+  )
+
   // Orca has no call that opens one plugin panel; the sidebar opens on the panel it showed last.
   orca.commands.register('colorify.showPanel', async () => {
     await orca.host.call('commands.run', { action: 'sidebar.right.toggle' })
@@ -235,6 +253,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('colorify.state', () => withFocus(stateNow))
   orca.panels.handle('colorify.toggleMode', () => withFocus(toggleMode))
+  orca.panels.handle('colorify.toggleArea', () => withFocus(toggleArea))
   orca.panels.handle('colorify.set', async (input) => {
     const { projectId, hex: raw } = (input ?? {}) as { projectId?: unknown; hex?: unknown }
     const hex = typeof raw === 'string' ? parseHex(raw) : null

@@ -9,8 +9,8 @@ body { margin: 0; padding: 12px; background: var(--orca-background); color: var(
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-h2 { margin: 0; font-size: 13px; font-weight: 600; }
+header { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+h2 { flex: 1; margin: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .text { padding: 2px 6px; border-radius: 4px; color: var(--orca-muted-foreground); }
 .text:hover { color: var(--orca-foreground); }
 .project { border-radius: 6px; }
@@ -129,14 +129,22 @@ function render(): void {
   root.replaceChildren()
   if (error) root.append(element('p', { className: 'error', textContent: error }))
   if (state) {
-    const { activeId, projects, mode } = state
+    const { activeId, projects, mode, area } = state
     const toggle = element('button', {
       className: 'text',
       type: 'button',
       textContent: mode === 'dark' ? 'Use light mode' : 'Use dark mode',
       onclick: () => void send(orca.plugin.request('colorify.toggleMode'))
     })
-    root.append(element('header', {}, element('h2', { textContent: 'Project colors' }), toggle))
+    toggle.dataset.focus = 'mode'
+    const areaToggle = element('button', {
+      className: 'text',
+      type: 'button',
+      textContent: area === 'window' ? 'Color only sidebar' : 'Color whole frame',
+      onclick: () => void send(orca.plugin.request('colorify.toggleArea'))
+    })
+    areaToggle.dataset.focus = 'area'
+    root.append(element('header', {}, element('h2', { textContent: 'Project colors' }), areaToggle, toggle))
     // The active project first, then by name.
     const sorted = [...projects].sort(
       (a, b) => Number(b.id === activeId) - Number(a.id === activeId) || a.name.localeCompare(b.name)

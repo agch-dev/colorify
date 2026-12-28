@@ -21,6 +21,7 @@
       { "id": "colorify.next", "title": "Colorify: Give this project or folder worktree another color", "when": "workspace" },
       { "id": "colorify.clear", "title": "Colorify: Remove the color of this project or folder worktree", "when": "workspace" },
       { "id": "colorify.toggleMode", "title": "Colorify: Toggle light and dark" },
+      { "id": "colorify.toggleArea", "title": "Colorify: Toggle between whole window frame and only the sidebar" },
       { "id": "colorify.showPanel", "title": "Colorify: Show project colors", "when": "workspace" }
     ],
     "events": [{ "on": "workspace.changed" }],
