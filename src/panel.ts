@@ -1,4 +1,4 @@
-// The Colorify panel: every project with its color. Opening a project shows the palette; the
+// The Colorify panel: every project and folder worktree with its color. Opening a project shows the palette; the
 // project of the focused workspace starts open. All changes go through the worker.
 import { PALETTE, nameOf } from './colors'
 import type { ColorifyState, ProjectColor } from './protocol'
@@ -109,7 +109,12 @@ function projectItem(project: ProjectColor, activeId: string | null): HTMLElemen
       }
     },
     dot,
-    element('span', { className: 'name', textContent: project.name, title: project.name }),
+    element(
+      'span',
+      { className: 'name', title: project.name },
+      project.name,
+      ...(project.folder ? [element('span', { className: 'note', textContent: ' · folder worktree' })] : [])
+    ),
     element('span', { className: 'note', textContent: project.color ? nameOf(project.color) : 'No color' })
   )
   row.setAttribute('aria-expanded', String(open))

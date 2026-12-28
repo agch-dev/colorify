@@ -18,8 +18,8 @@
   ],
   "contributes": {
     "commands": [
-      { "id": "colorify.next", "title": "Colorify: Give this project another color", "when": "workspace" },
-      { "id": "colorify.clear", "title": "Colorify: Remove this project's color", "when": "workspace" },
+      { "id": "colorify.next", "title": "Colorify: Give this project or folder worktree another color", "when": "workspace" },
+      { "id": "colorify.clear", "title": "Colorify: Remove the color of this project or folder worktree", "when": "workspace" },
       { "id": "colorify.toggleMode", "title": "Colorify: Toggle light and dark" },
       { "id": "colorify.showPanel", "title": "Colorify: Show project colors", "when": "workspace" }
     ],

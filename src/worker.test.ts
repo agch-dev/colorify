@@ -1,15 +1,21 @@
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
+import { pickColor } from './colors'
 import { buildAppearance } from './theme'
 import * as main from './worker'
 
 const row = (id: string, projectId: string | null, project: string | null) => ({
   id, kind: 'worktree', name: id, project, projectId, path: `/${id}`, branch: 'main', hostId: 'local'
 })
+/** A worktree on a sidebar folder, as Orca lists it: with no project. */
+const folder = (id: string, name: string) => ({
+  id, kind: 'folder', name, project: null, projectId: null, path: '/work', branch: null, hostId: null
+})
 const WORKSPACES = [
   row('dicas-main', 'p-dicas', 'dicas'),
   row('dicas-feature', 'p-dicas', 'dicas'),
   row('print-main', 'p-print', 'print-lab'),
-  row('loose-folder', null, null)
+  folder('folder:task-a', 'task-a'),
+  folder('folder:task-b', 'task-b')
 ]
 const PROJECTS = [
   { id: 'p-dicas', name: 'dicas', kind: 'git', hostId: 'local', path: '/d' },
@@ -68,11 +74,52 @@ test('keeps the saved color after a restart', async () => {
   await worker.deactivate()
 })
 
-test('a workspace outside any project shows the plain theme and saves nothing', async () => {
+test('no focused workspace shows the plain theme and saves nothing', async () => {
   const { focus, colors, applied, worker } = await setup()
-  await focus('loose-folder')
+  await focus(null)
   assert.deepEqual(colors(), {})
   assert.equal(applied().at(-1), buildAppearance(null, 'dark').app)
+  await worker.deactivate()
+})
+
+test('each folder worktree has its own color and leaves the projects alone', async () => {
+  const { focus, colors, applied, worker } = await setup({ storage: { colors: { 'p-dicas': '#123456' } } as never })
+  await focus('folder:task-a')
+  await focus('folder:task-b')
+  const { 'folder:task-a': a, 'folder:task-b': b } = colors()
+  assert.ok(a && b)
+  assert.notEqual(a, b)
+  assert.equal(applied().at(-1), buildAppearance(b, 'dark').app)
+  await worker.command('colorify.next')
+  assert.notEqual(colors()['folder:task-b'], b)
+  assert.equal(colors()['folder:task-a'], a)
+  assert.equal(colors()['p-dicas'], '#123456')
+  await focus('folder:task-a')
+  await worker.command('colorify.clear')
+  assert.equal(applied().at(-1), buildAppearance(null, 'dark').app)
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+test('the panel lists folder worktrees and colors one that is not focused', async () => {
+  const { focus, host, worker } = await setup()
+  await focus('folder:task-a')
+  const state = await worker.request('colorify.set', { projectId: 'folder:task-b', hex: '#abcdef' })
+  assert.equal(state.activeId, 'folder:task-a')
+  assert.deepEqual(state.projects.map(({ id }) => id), ['p-dicas', 'p-print', 'folder:task-a', 'folder:task-b'])
+  assert.deepEqual(state.projects.at(-1), { id: 'folder:task-b', name: 'task-b', folder: true, color: '#abcdef' })
+  host.respond('workspace.list', { workspaces: [folder('folder:task-a', 'renamed')], truncated: false })
+  const later = await worker.request('colorify.state')
+  assert.deepEqual(later.projects.filter((item) => item.folder).map(({ name }) => name), ['renamed'])
+  await worker.deactivate()
+})
+
+test('the color of a removed folder worktree is free again', async () => {
+  const { focus, colors, worker } = await setup({
+    storage: { colors: { 'folder:gone': pickColor([]) } } as never
+  })
+  await focus('folder:task-a')
+  assert.equal(colors()['folder:task-a'], pickColor([]))
   await worker.deactivate()
 })
 

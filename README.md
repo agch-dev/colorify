@@ -20,15 +20,16 @@ colors. To get a newer version later, run `orca plugin update agch-dev.colorify`
 
 - The first time you open a workspace of a project, the project gets the palette color that looks
   least like the ones already in use. It keeps that color, also in worktrees you create later.
+- A worktree created on a folder of Orca's sidebar covers several projects, so it gets a color of
+  its own. The projects in the folder keep theirs.
 - There are 16 palette colors. After that, the least used ones repeat.
-- The status bar shows the project name. Click it to open the right sidebar, where the
-  **Project colors** panel lists every project and lets you change its color.
-- A folder that belongs to no project shows Orca's plain theme.
+- The status bar shows the name of the project or folder worktree. Click it to open the right sidebar, where the
+  **Project colors** panel lists all of them and lets you change its color.
 
 | Command | Does |
 | --- | --- |
-| `Colorify: Give this project another color` | picks a different palette color |
-| `Colorify: Remove this project's color` | shows the plain theme for this project from now on |
+| `Colorify: Give this project or folder worktree another color` | picks a different palette color |
+| `Colorify: Remove the color of this project or folder worktree` | shows the plain theme for it from now on |
 | `Colorify: Toggle light and dark` | switches between light and dark |
 | `Colorify: Show project colors` | opens or closes the right sidebar |
 

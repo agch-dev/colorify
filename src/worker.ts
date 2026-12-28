@@ -1,20 +1,24 @@
 // Colorify's worker. It keeps one color per PROJECT and paints Orca's window with the color of
 // the focused workspace's project, so every worktree of a project looks the same. A project gets
-// its color the first time one of its workspaces is focused, and keeps it.
+// its color the first time one of its workspaces is focused, and keeps it. A worktree created on a
+// folder of Orca's sidebar spans several projects and belongs to none, so it has its own color.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { nameOf, parseHex, pickColor } from './colors'
 import type { ColorifyState, ProjectColor } from './protocol'
 import { buildAppearance, type Mode } from './theme'
 
-/** `{ [projectId]: '#rrggbb' | null }`; null: the person removed the color, so assign none. */
+/** `{ [ownerId]: '#rrggbb' | null }`; null: the person removed the color, so assign none. */
 const COLORS_KEY = 'colors'
 const MODE_KEY = 'mode'
-const NO_PROJECT = 'Colorify: the focused workspace belongs to no project.'
+const NO_PROJECT = 'Colorify: there is no workspace to color.'
 
 type Colors = Record<string, string | null>
-interface Project {
+/** What a color belongs to: a project, or a worktree of a sidebar folder. */
+interface Owner {
+  /** The project's id, or the workspace's id (`folder:<id>`) for a folder worktree. */
   readonly id: string
   readonly name: string
+  readonly folder?: true
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -36,15 +40,28 @@ async function readColors(orca: OrcaWorkerApi): Promise<Colors> {
 const readMode = async (orca: OrcaWorkerApi): Promise<Mode> =>
   (await orca.storage.get(MODE_KEY)) === 'light' ? 'light' : 'dark'
 
-/** The colors in use by projects other than `projectId`. */
-const usedByOthers = (colors: Colors, projectId: string): string[] =>
-  Object.entries(colors).flatMap(([id, hex]) => (hex && id !== projectId ? [hex] : []))
+/** Every worktree of a sidebar folder: Orca lists them with no project. */
+async function readFolders(orca: OrcaWorkerApi): Promise<Owner[]> {
+  const { workspaces } = await orca.host.call('workspace.list', {})
+  return workspaces.flatMap(({ id, name, kind, projectId }) =>
+    kind === 'folder' && !projectId ? [{ id, name, folder: true as const }] : []
+  )
+}
+
+/** A color for `ownerId` unlike the others in use. Folder worktrees that are gone do not count. */
+async function pickFor(orca: OrcaWorkerApi, colors: Colors, ownerId: string): Promise<string> {
+  const folders = new Set((await readFolders(orca)).map(({ id }) => id))
+  const used = Object.entries(colors).flatMap(([id, hex]) =>
+    hex && id !== ownerId && (!id.startsWith('folder:') || folders.has(id)) ? [hex] : []
+  )
+  return pickColor(used, colors[ownerId] ?? undefined)
+}
 
 export default function activate(orca: OrcaWorkerApi): void {
   /** The workspace of the newest `workspace.changed`; null when none is focused. */
   let focused: string | null = null
   /** A workspace never moves to another project, so each one is looked up once. */
-  const projectOfWorkspace = new Map<string, Project | null>()
+  const projectOfWorkspace = new Map<string, Owner>()
   let painted = ''
   let status = ''
   let posted = ''
@@ -58,29 +75,33 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   /**
-   * The project of a workspace. Its id says nothing about the project, and its name is the
-   * worktree's, so Orca's workspace list is the only source.
+   * What the color of a workspace belongs to. A workspace's id says nothing about the project, and
+   * its name is the worktree's, so Orca's workspace list is the only source.
    */
-  async function projectOf(workspaceId: string | null): Promise<Project | null> {
+  async function ownerOf(workspaceId: string | null): Promise<Owner | null> {
     if (!workspaceId) return null
     const known = projectOfWorkspace.get(workspaceId)
-    if (known !== undefined) return known
+    if (known) return known
     const { workspaces } = await orca.host.call('workspace.list', {})
     const row = workspaces.find(({ id }) => id === workspaceId)
     // Not listed yet (just created): no answer to remember, the next event asks again.
     if (!row) return null
-    const project = row.projectId ? { id: row.projectId, name: row.project ?? row.name } : null
+    if (!row.projectId) {
+      // Not remembered: a folder worktree shows its own name, which can change.
+      return row.kind === 'folder' ? { id: row.id, name: row.name, folder: true } : null
+    }
+    const project = { id: row.projectId, name: row.project ?? row.name }
     projectOfWorkspace.set(workspaceId, project)
     return project
   }
 
-  /** The color of `project`, assigned and saved now if it never had one. */
-  async function colorOf(project: Project | null): Promise<string | null> {
-    if (!project) return null
+  /** The color of `owner`, assigned and saved now if it never had one. */
+  async function colorOf(owner: Owner | null): Promise<string | null> {
+    if (!owner) return null
     const colors = await readColors(orca)
-    if (project.id in colors) return colors[project.id]
-    const hex = pickColor(usedByOthers(colors, project.id))
-    await orca.storage.set(COLORS_KEY, { ...colors, [project.id]: hex })
+    if (owner.id in colors) return colors[owner.id]
+    const hex = await pickFor(orca, colors, owner.id)
+    await orca.storage.set(COLORS_KEY, { ...colors, [owner.id]: hex })
     return hex
   }
 
@@ -100,9 +121,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
 
-  async function showStatus(project: Project | null, color: string | null): Promise<void> {
-    const text = `● ${project?.name ?? 'Colorify'}`
-    const tooltip = `${color ? `Project color: ${nameOf(color)}` : 'No project color'}. Click to open the right sidebar.`
+  async function showStatus(owner: Owner | null, color: string | null): Promise<void> {
+    const text = `● ${owner?.name ?? 'Colorify'}`
+    const tooltip = `${color ? `Color: ${nameOf(color)}` : 'No color'}. Click to open the right sidebar.`
     if (status === text + tooltip) return
     await orca.host.call('statusBar.update', {
       id: 'project',
@@ -115,7 +136,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   async function stateNow(): Promise<ColorifyState> {
-    const active = await projectOf(focused)
+    const active = await ownerOf(focused)
     const colors = await readColors(orca)
     const mode = await readMode(orca)
     const listed = await orca.host.call('project.list', {})
@@ -123,6 +144,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     const projects = new Map<string, ProjectColor>()
     for (const { id, name, hidden } of listed.projects) {
       if (!hidden || id === active?.id) projects.set(id, { id, name, color: colors[id] ?? null })
+    }
+    for (const folder of await readFolders(orca)) {
+      projects.set(folder.id, { ...folder, color: colors[folder.id] ?? null })
     }
     if (active && !projects.has(active.id)) {
       projects.set(active.id, { ...active, color: colors[active.id] ?? null })
@@ -132,15 +156,15 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /** Makes the window, the status bar and the open panels match what is saved. */
   async function refresh(): Promise<ColorifyState> {
-    const project = await projectOf(focused)
-    const color = await colorOf(project)
+    const owner = await ownerOf(focused)
+    const color = await colorOf(owner)
     try {
       await applyAppearance(color, await readMode(orca))
     } catch (error) {
       orca.log(`Could not apply the color: ${messageOf(error)}`)
     }
     try {
-      await showStatus(project, color)
+      await showStatus(owner, color)
     } catch (error) {
       orca.log(`Could not update the status bar: ${messageOf(error)}`)
     }
@@ -180,23 +204,23 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.commands.register('colorify.next', () =>
     withFocus(async () => {
-      const project = await projectOf(focused)
-      if (!project) return NO_PROJECT
+      const owner = await ownerOf(focused)
+      if (!owner) return NO_PROJECT
       const colors = await readColors(orca)
-      const hex = pickColor(usedByOthers(colors, project.id), colors[project.id] ?? undefined)
-      await save(project.id, hex)
+      const hex = await pickFor(orca, colors, owner.id)
+      await save(owner.id, hex)
       await refresh()
-      return `Colorify: ${project.name} is now ${nameOf(hex)}.`
+      return `Colorify: ${owner.name} is now ${nameOf(hex)}.`
     })
   )
 
   orca.commands.register('colorify.clear', () =>
     withFocus(async () => {
-      const project = await projectOf(focused)
-      if (!project) return NO_PROJECT
-      await save(project.id, null)
+      const owner = await ownerOf(focused)
+      if (!owner) return NO_PROJECT
+      await save(owner.id, null)
       await refresh()
-      return `Colorify: ${project.name} has no color now.`
+      return `Colorify: ${owner.name} has no color now.`
     })
   )
 
